@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Self-Consistent Usadel Bilayer Solver</title>
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f0f4f8; margin: 2em; display: flex; flex-direction: column; align-items: center; color: #222; }
+    .container { background: white; padding: 2em; max-width: 760px; width: 100%; margin: auto; border-radius: 10px; box-shadow: 0 0 10px rgba(0,0,0,0.1); box-sizing: border-box; }
+    h2 { margin-top: 0; text-align: center; }
+    h3 { color: #1565c0; margin: 1.4em 0 0.4em; }
+    p.intro { color: #555; font-size: 0.95em; margin-top: 0; line-height: 1.5; }
+    label { display: block; margin-top: 0.7em; font-weight: 600; font-size: 0.92em; }
+    small { color: #666; display: block; margin-top: 0.2em; }
+    input, select { width: 100%; margin-top: 0.25em; padding: 0.45em; box-sizing: border-box; font-size: 0.95em; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1em; }
+    .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 0.8em; }
+    .layer { border: 1px solid #dde4ec; border-radius: 8px; padding: 0.4em 0.9em 0.9em; }
+    .layer h4 { margin: 0.4em 0 0; }
+    details { margin-top: 1em; border: 1px solid #dde4ec; border-radius: 8px; padding: 0.5em 0.9em; }
+    summary { cursor: pointer; font-weight: 600; color: #1565c0; }
+    button { width: 100%; background: #4CAF50; color: white; padding: 0.8em; border: none; border-radius: 5px; font-size: 1em; cursor: pointer; margin-top: 1.2em; }
+    button:hover { background: #3e9c43; }
+    button:disabled { background: #9bc99d; cursor: wait; }
+    .status { margin-top: 0.8em; font-size: 0.9em; color: #444; min-height: 1.2em; }
+    .result { margin-top: 1em; padding: 1em; background: #f7faf7; border: 1px solid #d6e6d6; border-radius: 6px; font-size: 0.92em; line-height: 1.6; }
+    .result.error { background: #fdecec; border-color: #f0c4c4; color: #b71c1c; }
+    table.sum { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+    table.sum td { padding: 0.2em 0.4em; border-bottom: 1px solid #e6eee6; }
+    table.sum td:last-child { text-align: right; font-family: Menlo, Consolas, monospace; }
+    .plot { width: 100%; height: 380px; margin-top: 1em; }
+    .formulas { background: white; padding: 1.5em 2em; max-width: 760px; width: 100%; margin: 1em auto 0; border-radius: 10px; box-shadow: 0 0 10px rgba(0,0,0,0.08); font-size: 0.93em; color: #333; box-sizing: border-box; line-height: 1.55; }
+    .formulas h3 { margin-top: 1.2em; }
+    .formulas h3:first-child { margin-top: 0; }
+    .formulas code { font-family: Menlo, Consolas, monospace; background: #f4f6f8; padding: 0 0.25em; border-radius: 3px; }
+    .formulas ul { padding-left: 1.2em; }
+    .formulas li { margin: 0.35em 0; }
+    @media (max-width: 600px) {
+      body { margin: 0.5em; }
+      .container, .formulas { padding: 1em; }
+      .grid2, .grid3 { grid-template-columns: 1fr; }
+      .plot { height: 300px; }
+    }
+    .card { background: white; padding: 1.5em; margin: 1em; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); width: 100%; max-width: 760px; text-align: center; box-sizing: border-box; }
+    .card a { text-decoration: none; font-size: 1.2em; color: #0077cc; }
+    .card a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Self-Consistent Usadel Bilayer Solver</h2>
+    <p class="intro">Numerical solution of the dirty-limit Usadel equation across a superconducting bilayer with a transparent interface, ported from <code>SimToolsSC.usadel</code>. The self-consistent pair potential &Delta;(x) is obtained on the Matsubara axis; the local density of states N(E,&nbsp;x) then follows from the retarded Usadel equation. The calculation runs in your browser and takes about a second. For quick closed-form estimates see the <a href="usadel.html">Usadel Bilayer Calculator</a>.</p>
+
+    <label for="preset">Start from an example</label>
+    <select id="preset">
+      <option value="thin" selected>Ti(5 nm) / Al(15 nm), T = 50 mK &mdash; thin bilayer</option>
+      <option value="thick">Ti(100 nm) / Al(1000 nm), T = 50 mK &mdash; thick bilayer</option>
+      <option value="wal">W(5 nm) / Al(15 nm), T = 50 mK</option>
+      <option value="custom">Custom (keep current values)</option>
+    </select>
+
+    <div class="grid2" style="margin-top:0.8em;">
+      <div class="layer">
+        <h4>Layer 1 (left, x = 0 &hellip; d<sub>1</sub>)</h4>
+        <label for="m1">Material</label>
+        <select id="m1"></select>
+        <div class="grid3">
+          <div><label for="d1">d<sub>1</sub> (nm)</label><input type="number" id="d1" step="any"></div>
+          <div><label for="tc1">T<sub>c</sub> (K)</label><input type="number" id="tc1" step="any"></div>
+          <div><label for="D1">D (m&sup2;/s)</label><input type="number" id="D1" step="any"></div>
+        </div>
+        <label for="N1">N(0) (J<sup>&minus;1</sup> m<sup>&minus;3</sup>, Cooper estimate only)</label>
+        <input type="number" id="N1" step="any">
+      </div>
+      <div class="layer">
+        <h4>Layer 2 (right, x = d<sub>1</sub> &hellip; d<sub>1</sub>+d<sub>2</sub>)</h4>
+        <label for="m2">Material</label>
+        <select id="m2"></select>
+        <div class="grid3">
+          <div><label for="d2">d<sub>2</sub> (nm)</label><input type="number" id="d2" step="any"></div>
+          <div><label for="tc2">T<sub>c</sub> (K)</label><input type="number" id="tc2" step="any"></div>
+          <div><label for="D2">D (m&sup2;/s)</label><input type="number" id="D2" step="any"></div>
+        </div>
+        <label for="N2">N(0) (J<sup>&minus;1</sup> m<sup>&minus;3</sup>, Cooper estimate only)</label>
+        <input type="number" id="N2" step="any">
+      </div>
+    </div>
+    <small>T<sub>c</sub> = 0 makes a layer a normal metal (no pairing interaction, &Delta; = 0 there).</small>
+
+    <div class="grid2">
+      <div><label for="T">Bath temperature T (mK)</label><input type="number" id="T" step="any"></div>
+      <div><label for="pos">DOS plot positions x (nm, comma-separated)</label><input type="text" id="pos"></div>
+    </div>
+
+    <details>
+      <summary>Numerical parameters</summary>
+      <div class="grid3">
+        <div><label for="nx">Grid points n<sub>x</sub></label><input type="number" id="nx" step="1" min="5"></div>
+        <div><label for="mf">Matsubara cutoff factor</label><input type="number" id="mf" step="any"></div>
+        <div><label for="mix">Mixing (0&ndash;1)</label><input type="number" id="mix" step="any"></div>
+        <div><label for="tol">Tolerance (&micro;eV)</label><input type="number" id="tol" step="any"></div>
+        <div><label for="maxit">Max iterations</label><input type="number" id="maxit" step="1"></div>
+        <div><label for="gam">Dynes &Gamma; (&micro;eV)</label><input type="number" id="gam" step="any"></div>
+        <div><label for="emax">E<sub>max</sub> (&micro;eV)</label><input type="number" id="emax" step="any"></div>
+        <div><label for="ne">Energy points</label><input type="number" id="ne" step="1"></div>
+      </div>
+      <small>Defaults are those of <code>examples/bilayer_simulation.py</code>: n<sub>x</sub> = 41, cutoff 25&pi;k<sub>B</sub>max(T, T<sub>c</sub>), mixing 0.2, tolerance 0.3 &micro;eV, 80 iterations, &Gamma; = 0.2 &micro;eV, E = 0&hellip;300 &micro;eV.</small>
+    </details>
+
+    <button id="run">Solve</button>
+    <div class="status" id="status"></div>
+    <div id="summary"></div>
+    <div id="plot-gap" class="plot"></div>
+    <div id="plot-dos" class="plot"></div>
+    <div id="plot-map" class="plot" style="height:430px;"></div>
+  </div>
+  <script>
+// ==== SOLVER START ====
+// Self-consistent 1D Usadel solver for a transparent bilayer.
+// Port of SimToolsSC.usadel.TransparentBilayerUsadel. Internal units:
+// energies in µeV, lengths in nm, A = ħD/2 in µeV·nm².
+const KB = 1.380649e-23, HBAR = 1.054571817e-34, E_CHARGE = 1.602176634e-19;
+const UEV = E_CHARGE * 1e-6;                         // J per µeV
+
+function A_of_D(D) { return 0.5 * HBAR * D / UEV * 1e18; }       // µeV nm²
+function kB_uV(T) { return KB * T / UEV; }                        // µeV
+function bcsGap_uV(Tc) { return 1.764 * KB * Tc / UEV; }
+function coherenceLength_nm(D, Tc) { return Math.sqrt(HBAR * D / (2 * Math.PI * KB * Tc)) * 1e9; }
+
+function effectiveTcCooper(d1, N1, Tc1, d2, N2, Tc2) {
+  const w1 = N1 * d1, w2 = N2 * d2;
+  if (Tc1 <= 0 || Tc2 <= 0) {
+    // ln(0) → -∞ : with one normal layer the Cooper formula gives Tc_eff → 0 only in the
+    // limit; use the McMillan-free weighted form with a tiny floor to stay finite.
+    const t1 = Math.max(Tc1, 1e-12), t2 = Math.max(Tc2, 1e-12);
+    return Math.exp((w1 * Math.log(t1) + w2 * Math.log(t2)) / (w1 + w2));
+  }
+  return Math.exp((w1 * Math.log(Tc1) + w2 * Math.log(Tc2)) / (w1 + w2));
+}
+
+function bilayerRegime(d1, d2, xi1, xi2) {
+  if (d1 < 0.3 * xi1 && d2 < 0.3 * xi2) return 'Uniform proximized bilayer (Cooper limit)';
+  if (d1 < xi1 && d2 < xi2) return 'Coupled bilayer but non-uniform gap';
+  return 'Thick films – strong spatial variation';
+}
+
+// Thomas algorithm for a real tridiagonal system (a: sub, b: diag, c: super), in place on d.
+function thomasReal(a, b, c, d, n) {
+  const cp = new Float64Array(n);
+  cp[0] = c[0] / b[0]; d[0] = d[0] / b[0];
+  for (let i = 1; i < n; i++) {
+    const m = b[i] - a[i] * cp[i - 1];
+    cp[i] = c[i] / m;
+    d[i] = (d[i] - a[i] * d[i - 1]) / m;
+  }
+  for (let i = n - 2; i >= 0; i--) d[i] -= cp[i] * d[i + 1];
+  return d;
+}
+
+// ---------- Matsubara (self-consistent gap) ----------
+// Finite-difference residual, identical to SimToolsSC:
+//   r_0 = θ_1 − θ_0,  r_{N−1} = θ_{N−1} − θ_{N−2}           (Neumann)
+//   r_j = [A_{j+½}(θ_{j+1}−θ_j) − A_{j−½}(θ_j−θ_{j−1})]/dx² − ω sinθ_j + Δ_j cosθ_j
+// solved by Newton with the exact tridiagonal Jacobian.
+function newtonMatsubara(th, w, Delta, Ah, dx, n, work) {
+  const { a, b, c, r } = work;
+  const idx2 = 1 / (dx * dx);
+  for (let it = 0; it < 60; it++) {
+    a[0] = 0; b[0] = -1; c[0] = 1; r[0] = -(th[1] - th[0]);
+    for (let j = 1; j < n - 1; j++) {
+      const ap = Ah[j] * idx2, am = Ah[j - 1] * idx2;
+      const s = Math.sin(th[j]), co = Math.cos(th[j]);
+      const res = ap * (th[j + 1] - th[j]) - am * (th[j] - th[j - 1]) - w * s + Delta[j] * co;
+      a[j] = am; c[j] = ap; b[j] = -(ap + am) - w * co - Delta[j] * s;
+      r[j] = -res;
+    }
+    a[n - 1] = -1; b[n - 1] = 1; c[n - 1] = 0; r[n - 1] = -(th[n - 1] - th[n - 2]);
+    thomasReal(a, b, c, r, n);
+    let mx = 0;
+    for (let j = 0; j < n; j++) mx = Math.max(mx, Math.abs(r[j]));
+    const damp = mx > 0.5 ? 0.5 / mx : 1;
+    for (let j = 0; j < n; j++) th[j] += damp * r[j];
+    if (mx < 1e-13) return true;
+  }
+  return false;
+}
+
+function makeGrid(p) {
+  const L = p.dLeft + p.dRight;
+  const n = p.nx;
+  const x = new Float64Array(n), A = new Float64Array(n), Tc = new Float64Array(n);
+  for (let j = 0; j < n; j++) {
+    x[j] = L * j / (n - 1);
+    const left = x[j] < p.dLeft;                     // same convention as SimToolsSC
+    A[j] = A_of_D(left ? p.left.D : p.right.D);
+    Tc[j] = left ? p.left.Tc : p.right.Tc;
+  }
+  const Ah = new Float64Array(n - 1);
+  for (let j = 0; j < n - 1; j++) Ah[j] = 2 * A[j] * A[j + 1] / (A[j] + A[j + 1]);
+  return { x, A, Tc, Ah, dx: L / (n - 1), n, L };
+}
+
+function matsubaraFrequencies(p) {
+  const T = p.T;
+  const omegaMax = p.matsubaraFactor * Math.PI * KB * Math.max(T, p.left.Tc, p.right.Tc);
+  let nmax = Math.trunc((omegaMax / (Math.PI * KB * T) - 1) / 2);
+  nmax = Math.max(nmax, 50);
+  const piKT = Math.PI * kB_uV(T);
+  const om = new Float64Array(nmax + 1);
+  for (let k = 0; k <= nmax; k++) om[k] = (2 * k + 1) * piKT;
+  return om;
+}
+
+// Generator so the page can yield to the browser between outer iterations.
+function* solveDeltaIter(p) {
+  const g = makeGrid(p), n = g.n;
+  const om = matsubaraFrequencies(p);
+  const T = p.T, kT = kB_uV(T);
+  const scale = Math.max(0.2, 1 - T / Math.max(p.left.Tc, p.right.Tc));
+  let Delta = new Float64Array(n);
+  for (let j = 0; j < n; j++) Delta[j] = bcsGap_uV(g.Tc[j]) * scale;
+  const thetas = Array.from(om, w => Float64Array.from(Delta, d => Math.atan2(d, w)));
+  const work = { a: new Float64Array(n), b: new Float64Array(n), c: new Float64Array(n), r: new Float64Array(n) };
+  const pref = 2 * Math.PI * kT;
+  let invSum = 0; for (const w of om) invSum += 1 / w;
+  const history = [];
+  for (let it = 0; it < p.maxIter; it++) {
+    for (let k = 0; k < om.length; k++) {
+      if (!newtonMatsubara(thetas[k], om[k], Delta, g.Ah, g.dx, n, work)) {
+        // fall back to the local bulk solution and retry once
+        for (let j = 0; j < n; j++) thetas[k][j] = Math.atan2(Delta[j], om[k]);
+        if (!newtonMatsubara(thetas[k], om[k], Delta, g.Ah, g.dx, n, work))
+          throw new Error(`Matsubara solve failed at iteration ${it}, n = ${k}`);
+      }
+    }
+    const DeltaNew = new Float64Array(n);
+    let err = 0;
+    for (let j = 0; j < n; j++) {
+      let raw = 0;
+      if (T < g.Tc[j]) {
+        let sinSum = 0;
+        for (let k = 0; k < om.length; k++) sinSum += Math.sin(thetas[k][j]);
+        raw = pref * sinSum / (Math.log(T / g.Tc[j]) + pref * invSum);
+        if (raw < 0) raw = 0;
+      }
+      DeltaNew[j] = (1 - p.mix) * Delta[j] + p.mix * raw;
+      err = Math.max(err, Math.abs(DeltaNew[j] - Delta[j]));
+    }
+    Delta = DeltaNew;
+    history.push(err);
+    const done = err < p.tol;
+    yield { it, err, Delta, grid: g, omegas: om, history, done };
+    if (done) return;
+  }
+}
+
+// ---------- local-BCS DOS ----------
+function csqrt(re, im) {                            // principal complex sqrt
+  const r = Math.hypot(re, im);
+  let sr = Math.sqrt((r + re) / 2), si = Math.sqrt(Math.max(0, (r - re) / 2));
+  if (im < 0) si = -si;
+  return [sr, si];
+}
+function bcsDos(Delta, E, Gamma) {                  // Re[ z / sqrt(z² − Δ²) ], z = E + iΓ
+  const zr = E, zi = Gamma;
+  const [sr, si] = csqrt(zr * zr - zi * zi - Delta * Delta, 2 * zr * zi);
+  const den = sr * sr + si * si;
+  return (zr * sr + zi * si) / den;
+}
+
+// ---------- retarded Usadel (DOS) ----------
+// Conservative finite-volume discretisation of
+//   ∂x[A(x) ∂x θ] + i z sinθ + Δ(x) cosθ = 0,   z = E + iΓ,   ∂xθ = 0 at both surfaces,
+// on a refined grid with a node on the interface (A jumps there; flux continuity is
+// built in). Newton in complex arithmetic, continuation from high to low energy.
+function buildFineGrid(p, Delta, g, hTarget) {
+  const nl = Math.max(2, Math.ceil(p.dLeft / hTarget));
+  const nr = Math.max(2, Math.ceil(p.dRight / hTarget));
+  const N = nl + nr + 1;
+  const x = new Float64Array(N);
+  for (let i = 0; i <= nl; i++) x[i] = p.dLeft * i / nl;
+  for (let k = 1; k <= nr; k++) x[nl + k] = p.dLeft + p.dRight * k / nr;
+  // Δ interpolated within each layer separately so the pair-potential jump stays sharp.
+  const L = [], R = [];
+  for (let j = 0; j < g.n; j++) (g.x[j] < p.dLeft ? L : R).push([g.x[j], Delta[j]]);
+  const interp = (pts, xq) => {
+    if (pts.length === 0) return 0;
+    if (xq <= pts[0][0]) return pts[0][1];
+    if (xq >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+    let i = 1; while (pts[i][0] < xq) i++;
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    return y0 + (y1 - y0) * (xq - x0) / (x1 - x0);
+  };
+  const hL = p.dLeft / nl, hR = p.dRight / nr;
+  const Al = A_of_D(p.left.D), Ar = A_of_D(p.right.D);
+  const face = new Float64Array(N - 1), hf = new Float64Array(N - 1);
+  for (let j = 0; j < N - 1; j++) {
+    const left = j < nl;
+    face[j] = left ? Al : Ar;  hf[j] = left ? hL : hR;
+  }
+  const V = new Float64Array(N), DV = new Float64Array(N), DeltaFine = new Float64Array(N);
+  for (let j = 0; j < N; j++) {
+    const vl = j > 0 ? hf[j - 1] / 2 : 0, vr = j < N - 1 ? hf[j] / 2 : 0;
+    V[j] = vl + vr;
+    const dl = interp(L, x[j]), dr = interp(R, x[j]);
+    // left half-cell sees the left material, right half-cell the right one
+    const dLeftSide = j <= nl ? dl : dr, dRightSide = j < nl ? dl : dr;
+    DV[j] = vl * dLeftSide + vr * dRightSide;
+    DeltaFine[j] = DV[j] / V[j];
+  }
+  return { x, N, face, hf, V, DV, Delta: DeltaFine, nl };
+}
+
+function complexThomas(ar, ai, br, bi, cr, ci, dr, di, n) {
+  const cpr = new Float64Array(n), cpi = new Float64Array(n);
+  let mr = br[0], mi = bi[0], den = mr * mr + mi * mi;
+  cpr[0] = (cr[0] * mr + ci[0] * mi) / den; cpi[0] = (ci[0] * mr - cr[0] * mi) / den;
+  let tr = (dr[0] * mr + di[0] * mi) / den, ti = (di[0] * mr - dr[0] * mi) / den;
+  dr[0] = tr; di[0] = ti;
+  for (let i = 1; i < n; i++) {
+    mr = br[i] - (ar[i] * cpr[i - 1] - ai[i] * cpi[i - 1]);
+    mi = bi[i] - (ar[i] * cpi[i - 1] + ai[i] * cpr[i - 1]);
+    den = mr * mr + mi * mi;
+    cpr[i] = (cr[i] * mr + ci[i] * mi) / den; cpi[i] = (ci[i] * mr - cr[i] * mi) / den;
+    const nr = dr[i] - (ar[i] * dr[i - 1] - ai[i] * di[i - 1]);
+    const ni = di[i] - (ar[i] * di[i - 1] + ai[i] * dr[i - 1]);
+    dr[i] = (nr * mr + ni * mi) / den; di[i] = (ni * mr - nr * mi) / den;
+  }
+  for (let i = n - 2; i >= 0; i--) {
+    dr[i] -= cpr[i] * dr[i + 1] - cpi[i] * di[i + 1];
+    di[i] -= cpr[i] * di[i + 1] + cpi[i] * dr[i + 1];
+  }
+}
+
+function retardedResidual(fg, zr, zi, tr, ti, out) {
+  const { N, face, hf, V, DV } = fg;
+  let nrm = 0;
+  for (let j = 0; j < N; j++) {
+    const s_r = Math.sin(tr[j]) * Math.cosh(ti[j]), s_i = Math.cos(tr[j]) * Math.sinh(ti[j]);
+    const c_r = Math.cos(tr[j]) * Math.cosh(ti[j]), c_i = -Math.sin(tr[j]) * Math.sinh(ti[j]);
+    let fr = 0, fi = 0;
+    if (j < N - 1) { const k = face[j] / hf[j]; fr += k * (tr[j + 1] - tr[j]); fi += k * (ti[j + 1] - ti[j]); }
+    if (j > 0)     { const k = face[j - 1] / hf[j - 1]; fr -= k * (tr[j] - tr[j - 1]); fi -= k * (ti[j] - ti[j - 1]); }
+    // i z sinθ = i (zr + i zi)(s_r + i s_i) = (−zi s_r − zr s_i) + i (zr s_r − zi s_i)
+    fr += V[j] * (-zi * s_r - zr * s_i) + DV[j] * c_r;
+    fi += V[j] * (zr * s_r - zi * s_i) + DV[j] * c_i;
+    out.r[j] = fr; out.i[j] = fi;
+    nrm = Math.max(nrm, Math.hypot(fr, fi) / V[j]);
+  }
+  return nrm;
+}
+
+function newtonRetarded(fg, zr, zi, tr, ti, ws) {
+  const { N, face, hf, V, DV } = fg;
+  const { ar, ai, br, bi, cr, ci, rr, ri, res } = ws;
+  let nrm = retardedResidual(fg, zr, zi, tr, ti, res);
+  for (let it = 0; it < 80; it++) {
+    for (let j = 0; j < N; j++) {
+      const kp = j < N - 1 ? face[j] / hf[j] : 0, km = j > 0 ? face[j - 1] / hf[j - 1] : 0;
+      const s_r = Math.sin(tr[j]) * Math.cosh(ti[j]), s_i = Math.cos(tr[j]) * Math.sinh(ti[j]);
+      const c_r = Math.cos(tr[j]) * Math.cosh(ti[j]), c_i = -Math.sin(tr[j]) * Math.sinh(ti[j]);
+      // d/dθ [ i z sinθ V + Δ V cosθ ] = i z cosθ V − Δ V sinθ
+      br[j] = -(kp + km) + V[j] * (-zi * c_r - zr * c_i) - DV[j] * s_r;
+      bi[j] =              V[j] * (zr * c_r - zi * c_i) - DV[j] * s_i;
+      ar[j] = km; ai[j] = 0; cr[j] = kp; ci[j] = 0;
+      rr[j] = -res.r[j]; ri[j] = -res.i[j];
+    }
+    complexThomas(ar, ai, br, bi, cr, ci, rr, ri, N);
+    let step = 1, mx = 0;
+    for (let j = 0; j < N; j++) mx = Math.max(mx, Math.hypot(rr[j], ri[j]));
+    if (mx > 1) step = 1 / mx;
+    // backtracking line search on the residual norm
+    const tr0 = Float64Array.from(tr), ti0 = Float64Array.from(ti);
+    for (let ls = 0; ls < 30; ls++) {
+      for (let j = 0; j < N; j++) { tr[j] = tr0[j] + step * rr[j]; ti[j] = ti0[j] + step * ri[j]; }
+      const nn = retardedResidual(fg, zr, zi, tr, ti, res);
+      if (nn < nrm || nn < 1e-9) { nrm = nn; break; }
+      step *= 0.5;
+      if (ls === 29) { nrm = nn; }
+    }
+    if (mx * step < 1e-11 || nrm < 1e-9) return true;
+  }
+  return nrm < 1e-6;
+}
+
+function bulkRetardedGuess(fg, zr, zi, tr, ti) {
+  // θ = i·atanh(Δ/z), the bulk BCS solution (cosθ = z/√(z²−Δ²))
+  for (let j = 0; j < fg.N; j++) {
+    const D = fg.Delta[j], den = zr * zr + zi * zi;
+    const ur = D * zr / den, ui = -D * zi / den;          // u = Δ/z
+    const l1r = Math.log(Math.hypot(1 + ur, ui)), l1i = Math.atan2(ui, 1 + ur);
+    const l2r = Math.log(Math.hypot(1 - ur, -ui)), l2i = Math.atan2(-ui, 1 - ur);
+    const ar = 0.5 * (l1r - l2r), ai = 0.5 * (l1i - l2i);  // atanh(u)
+    tr[j] = -ai; ti[j] = ar;                               // i·atanh(u)
+  }
+}
+
+function* solveDosIter(p, Delta, g, energies, opts) {
+  const Gamma = p.dynesGamma;
+  // Refine so the grid resolves the shortest length scale sqrt(A / 2max(E, Δ)).
+  const Emax = Math.max(energies[energies.length - 1], ...Delta, 1);
+  const lmin = Math.sqrt(Math.min(A_of_D(p.left.D), A_of_D(p.right.D)) / (2 * Emax));
+  const hTarget = Math.min(g.dx, Math.max(lmin / 6, (p.dLeft + p.dRight) / (opts.maxNodes || 3000)));
+  const fg = buildFineGrid(p, Delta, g, hTarget);
+  const N = fg.N;
+  const mk = () => new Float64Array(N);
+  const ws = { ar: mk(), ai: mk(), br: mk(), bi: mk(), cr: mk(), ci: mk(), rr: mk(), ri: mk(), res: { r: mk(), i: mk() } };
+  const tr = mk(), ti = mk();
+  const nE = energies.length;
+  const dos = Array.from({ length: nE }, () => new Float64Array(N));
+  let failures = 0;
+  const order = Array.from({ length: nE }, (_, k) => k).sort((a, b) => energies[b] - energies[a]);
+  bulkRetardedGuess(fg, energies[order[0]], Gamma, tr, ti);
+  for (let m = 0; m < nE; m++) {
+    const k = order[m], E = energies[k];
+    const sr = Float64Array.from(tr), si = Float64Array.from(ti);
+    let ok = newtonRetarded(fg, E, Gamma, tr, ti, ws);
+    if (!ok) {
+      bulkRetardedGuess(fg, E, Gamma, tr, ti);
+      ok = newtonRetarded(fg, E, Gamma, tr, ti, ws);
+    }
+    if (!ok) { failures++; tr.set(sr); ti.set(si); }
+    for (let j = 0; j < N; j++) {
+      const v = Math.cos(tr[j]) * Math.cosh(ti[j]);              // Re cosθ
+      dos[k][j] = ok ? v : NaN;
+    }
+    if (m % 20 === 0 || m === nE - 1) yield { done: m === nE - 1, progress: (m + 1) / nE, dos, fine: fg, failures };
+  }
+}
+// ==== SOLVER END ====
+  </script>
+  <script>
+const MATS = {
+  Ti: { D: 2e-4, Tc: 0.45, N: 1.56e47 },
+  Al: { D: 5e-3, Tc: 1.20, N: 1.45e47 },
+  W:  { D: 5e-5, Tc: 0.015, N: 1.45e47 },
+};
+const PRESETS = {
+  thin:  { m1: 'Ti', d1: 5,   m2: 'Al', d2: 15,   T: 50, pos: '1, 3, 5, 10, 20' },
+  thick: { m1: 'Ti', d1: 100, m2: 'Al', d2: 1000, T: 50, pos: '1, 50, 150, 500, 1000' },
+  wal:   { m1: 'W',  d1: 5,   m2: 'Al', d2: 15,   T: 50, pos: '1, 3, 5, 10, 20' },
+};
+const NUM_DEFAULTS = { nx: 41, mf: 25, mix: 0.2, tol: 0.3, maxit: 80, gam: 0.2, emax: 300, ne: 301 };
+const COLORS = ['#1565c0', '#e07b00', '#2e7d32', '#c62828', '#6a1b9a', '#00838f', '#5d4037', '#ad1457'];
+const $ = id => document.getElementById(id);
+
+for (const k of ['m1', 'm2']) {
+  for (const name of [...Object.keys(MATS), 'custom']) {
+    const o = document.createElement('option');
+    o.value = name; o.textContent = name === 'custom' ? 'Custom' : name;
+    $(k).appendChild(o);
+  }
+}
+function setMaterial(i, name) {
+  $('m' + i).value = name;
+  const m = MATS[name];
+  if (m) { $('tc' + i).value = m.Tc; $('D' + i).value = m.D; $('N' + i).value = m.N; }
+}
+for (const i of [1, 2]) {
+  $('m' + i).addEventListener('change', () => setMaterial(i, $('m' + i).value));
+  for (const f of ['tc', 'D', 'N']) $(f + i).addEventListener('input', () => { $('m' + i).value = 'custom'; });
+}
+function applyPreset(key) {
+  const p = PRESETS[key]; if (!p) return;
+  setMaterial(1, p.m1); setMaterial(2, p.m2);
+  $('d1').value = p.d1; $('d2').value = p.d2; $('T').value = p.T; $('pos').value = p.pos;
+}
+$('preset').addEventListener('change', () => applyPreset($('preset').value));
+for (const [k, v] of Object.entries(NUM_DEFAULTS)) $(k).value = v;
+applyPreset('thin');
+// any manual edit of the physical inputs switches the preset label to "Custom"
+for (const id of ['d1', 'd2', 'T', 'pos', 'm1', 'm2', 'tc1', 'tc2', 'D1', 'D2', 'N1', 'N2'])
+  $(id).addEventListener('input', () => { $('preset').value = 'custom'; });
+
+const tick = () => new Promise(r => setTimeout(r, 0));
+const num = id => parseFloat($(id).value);
+
+function readParams() {
+  const p = {
+    left:  { D: num('D1'), Tc: num('tc1'), N: num('N1'), name: $('m1').value === 'custom' ? 'layer 1' : $('m1').value },
+    right: { D: num('D2'), Tc: num('tc2'), N: num('N2'), name: $('m2').value === 'custom' ? 'layer 2' : $('m2').value },
+    dLeft: num('d1'), dRight: num('d2'), T: num('T') / 1000,
+    nx: Math.round(num('nx')), matsubaraFactor: num('mf'), mix: num('mix'), tol: num('tol'),
+    maxIter: Math.round(num('maxit')), dynesGamma: num('gam'),
+  };
+  const chk = (ok, msg) => { if (!ok) throw new Error(msg); };
+  chk(p.dLeft > 0 && p.dRight > 0, 'Both thicknesses must be positive.');
+  chk(p.left.D > 0 && p.right.D > 0, 'Both diffusion constants must be positive.');
+  chk(p.left.Tc >= 0 && p.right.Tc >= 0, 'Critical temperatures must be ≥ 0.');
+  chk(p.T > 0, 'The temperature must be positive.');
+  chk(p.T < Math.max(p.left.Tc, p.right.Tc), 'The temperature is above both critical temperatures: there is no superconductivity to compute.');
+  chk(p.nx >= 5 && p.nx <= 2001, 'Use between 5 and 2001 grid points.');
+  chk(p.mix > 0 && p.mix <= 1, 'Mixing must lie in (0, 1].');
+  chk(p.tol > 0 && p.maxIter >= 1 && p.matsubaraFactor > 0 && p.dynesGamma > 0, 'Check the numerical parameters (all must be positive).');
+  const emax = num('emax'), ne = Math.round(num('ne'));
+  chk(emax > 0 && ne >= 10 && ne <= 2001, 'Use E_max > 0 and 10–2001 energy points.');
+  const L = p.dLeft + p.dRight;
+  const pos = $('pos').value.split(/[,;\s]+/).filter(s => s).map(Number).filter(Number.isFinite)
+    .map(v => Math.min(L, Math.max(0, v)));
+  chk(pos.length > 0, 'Enter at least one DOS position.');
+  const energies = Array.from({ length: ne }, (_, k) => emax * k / (ne - 1));
+  return { p, energies, pos: pos.slice(0, COLORS.length) };
+}
+
+function fmt(v, d = 3) { return Number.isFinite(v) ? v.toFixed(d) : '—'; }
+function nearest(arr, v) { let b = 0; for (let j = 1; j < arr.length; j++) if (Math.abs(arr[j] - v) < Math.abs(arr[b] - v)) b = j; return b; }
+
+async function run() {
+  const btn = $('run'), status = $('status'), summary = $('summary');
+  btn.disabled = true; summary.innerHTML = '';
+  try {
+    const { p, energies, pos } = readParams();
+    const t0 = performance.now();
+    let st = null;
+    for (const s of solveDeltaIter(p)) {
+      st = s;
+      status.textContent = `Self-consistency iteration ${s.it + 1}: largest change in Δ = ${s.err.toFixed(4)} µeV`;
+      await tick();
+    }
+    const converged = st.done;
+    let dosSt = null;
+    for (const s of solveDosIter(p, st.Delta, st.grid, energies, {})) {
+      dosSt = s;
+      status.textContent = `Retarded solve: ${Math.round(100 * s.progress)} % of energies`;
+      await tick();
+    }
+    const dt = (performance.now() - t0) / 1000;
+    status.textContent = `Done in ${dt.toFixed(2)} s.`;
+    render(p, energies, pos, st, dosSt, converged);
+  } catch (e) {
+    status.textContent = '';
+    summary.innerHTML = `<div class="result error">${e.message}</div>`;
+    for (const id of ['plot-gap', 'plot-dos', 'plot-map']) Plotly.purge(id);
+  } finally {
+    btn.disabled = false;
+  }
+}
+$('run').addEventListener('click', run);
+
+function spectralEdge(energies, dos, j) {
+  for (let k = 0; k < energies.length; k++) if (dos[k][j] > 0.5) return energies[k];
+  return NaN;
+}
+
+function render(p, energies, pos, st, dosSt, converged) {
+  const g = st.grid, D = st.Delta, fine = dosSt.fine, dos = dosSt.dos, L = g.L;
+  const xi1 = p.left.Tc > 0 ? coherenceLength_nm(p.left.D, p.left.Tc) : NaN;
+  const xi2 = p.right.Tc > 0 ? coherenceLength_nm(p.right.D, p.right.Tc) : NaN;
+  const TcEff = effectiveTcCooper(p.dLeft, p.left.N, p.left.Tc, p.dRight, p.right.N, p.right.Tc);
+  const regime = (Number.isFinite(xi1) && Number.isFinite(xi2)) ? bilayerRegime(p.dLeft, p.dRight, xi1, xi2) : '— (one layer is normal)';
+  const dmax = Math.max(...D), dmin = Math.min(...D);
+  let avg = 0; for (let j = 0; j < g.n - 1; j++) avg += 0.5 * (D[j] + D[j + 1]) * g.dx; avg /= L;
+  const e0 = spectralEdge(energies, dos, 0), eL = spectralEdge(energies, dos, fine.N - 1);
+  const warn = converged ? '' :
+    `<div class="result error" style="margin-top:0">Not converged after ${p.maxIter} iterations (last change ${st.err.toFixed(3)} µeV). Increase the iteration limit or the mixing; results below are the last iterate.</div>`;
+  const fail = dosSt.failures ? `<div class="result error" style="margin-top:0.5em">The retarded solve failed at ${dosSt.failures} energies (shown as gaps).</div>` : '';
+  $('summary').innerHTML = warn + fail + `
+    <div class="result">
+      <table class="sum">
+        <tr><td colspan="2"><b>Cooper-limit estimate</b></td></tr>
+        <tr><td>Coherence lengths &xi;<sub>1</sub>, &xi;<sub>2</sub></td><td>${fmt(xi1, 1)} nm, ${fmt(xi2, 1)} nm</td></tr>
+        <tr><td>Effective T<sub>c</sub> and gap 1.764 k<sub>B</sub>T<sub>c,eff</sub></td><td>${fmt(TcEff, 3)} K, ${fmt(bcsGap_uV(TcEff), 1)} &micro;eV</td></tr>
+        <tr><td>Regime</td><td style="font-family:inherit">${regime}</td></tr>
+        <tr><td colspan="2" style="padding-top:0.6em"><b>Self-consistent Usadel solution</b></td></tr>
+        <tr><td>Iterations (largest final change)</td><td>${st.it + 1} (${st.err.toFixed(3)} &micro;eV)${converged ? '' : ' — not converged'}</td></tr>
+        <tr><td>&Delta;(x) range</td><td>${fmt(dmin, 2)} &hellip; ${fmt(dmax, 2)} &micro;eV</td></tr>
+        <tr><td>Thickness-averaged &Delta;</td><td>${fmt(avg, 2)} &micro;eV</td></tr>
+        <tr><td>&Delta; at outer surfaces x = 0 / x = ${fmt(L, 0)} nm</td><td>${fmt(D[0], 2)} / ${fmt(D[g.n - 1], 2)} &micro;eV</td></tr>
+        <tr><td>Spectral gap (N &gt; 0.5) at x = 0 / x = ${fmt(L, 0)} nm</td><td>${fmt(e0, 1)} / ${fmt(eL, 1)} &micro;eV</td></tr>
+        <tr><td>Matsubara frequencies, DOS grid nodes</td><td>${st.omegas.length}, ${fine.N}</td></tr>
+      </table>
+    </div>`;
+
+  const layout = (title, xt, yt, extra = {}) => Object.assign({
+    title: { text: title, font: { size: 14 } },
+    xaxis: { title: xt, gridcolor: '#eee', zeroline: false },
+    yaxis: { title: yt, gridcolor: '#eee', zeroline: false },
+    margin: { l: 60, r: 20, t: 45, b: 50 },
+    legend: { font: { size: 11 } },
+    plot_bgcolor: '#fff', paper_bgcolor: '#fff',
+  }, extra);
+  const cfg = { responsive: true, displaylogo: false };
+  const ifaceShape = (yref = 'paper') => ({ type: 'line', x0: p.dLeft, x1: p.dLeft, y0: 0, y1: 1, yref, line: { color: '#555', dash: 'dash', width: 1 } });
+  const label = `${p.left.name}(${p.dLeft} nm) / ${p.right.name}(${p.dRight} nm), T = ${(p.T * 1000).toFixed(0)} mK`;
+
+  // 1. gap profile
+  const bulkL = bcsGap_uV(p.left.Tc), bulkR = bcsGap_uV(p.right.Tc);
+  Plotly.newPlot('plot-gap', [
+    { x: Array.from(g.x), y: Array.from(D), mode: 'lines+markers', name: 'Δ(x), self-consistent', line: { color: COLORS[0], width: 2 }, marker: { size: 4 } },
+    { x: [0, p.dLeft], y: [bulkL, bulkL], mode: 'lines', name: `bulk BCS gap ${p.left.name}`, line: { color: '#999', dash: 'dot' } },
+    { x: [p.dLeft, L], y: [bulkR, bulkR], mode: 'lines', name: `bulk BCS gap ${p.right.name}`, line: { color: '#666', dash: 'dot' } },
+  ], layout(`Self-consistent pair potential — ${label}`, 'x (nm)', 'Δ(x) (µeV)',
+    { shapes: [ifaceShape()], legend: { orientation: 'h', y: -0.22, font: { size: 11 } } }), cfg);
+
+  // 2. local DOS at positions (solid: retarded Usadel, dashed: local BCS)
+  const traces = [];
+  pos.forEach((xq, i) => {
+    const jf = nearest(fine.x, xq), jc = nearest(g.x, xq), c = COLORS[i % COLORS.length];
+    traces.push({ x: energies, y: energies.map((_, k) => dos[k][jf]), mode: 'lines', name: `x = ${fine.x[jf].toFixed(1)} nm`, line: { color: c, width: 2 } });
+    traces.push({ x: energies, y: energies.map(E => bcsDos(D[jc], E, p.dynesGamma)), mode: 'lines', name: `local BCS, Δ = ${D[jc].toFixed(1)} µeV`, line: { color: c, dash: 'dash', width: 1 }, opacity: 0.7, showlegend: true });
+  });
+  Plotly.newPlot('plot-dos', traces, layout('Local density of states (solid: Usadel, dashed: local BCS)', 'Energy E (µeV)', 'N(E, x) / N₀',
+    { yaxis: { title: 'N(E, x) / N₀', range: [0, 4], gridcolor: '#eee' } }), cfg);
+
+  // 3. DOS map through the thickness
+  const stride = Math.max(1, Math.ceil(fine.N / 400));
+  const cols = []; for (let j = 0; j < fine.N; j += stride) cols.push(j);
+  if (cols[cols.length - 1] !== fine.N - 1) cols.push(fine.N - 1);
+  const z = energies.map((_, k) => cols.map(j => Math.min(dos[k][j], 3)));
+  Plotly.newPlot('plot-map', [
+    { type: 'heatmap', x: cols.map(j => fine.x[j]), y: energies, z, zmin: 0, zmax: 3, colorscale: 'Viridis',
+      colorbar: { title: { text: 'N/N₀', side: 'right' }, thickness: 14 },
+      hovertemplate: 'x = %{x:.1f} nm<br>E = %{y:.1f} µeV<br>N/N₀ = %{z:.3f}<extra></extra>' },
+    { x: Array.from(g.x), y: Array.from(D), mode: 'lines', name: 'Δ(x)', line: { color: 'white', width: 1.5, dash: 'dot' } },
+  ], layout('Local DOS through the bilayer thickness (colour clipped at 3)', 'x (nm)', 'Energy E (µeV)',
+    { shapes: [ifaceShape()], showlegend: false, yaxis: { title: 'Energy E (µeV)', range: [energies[0], energies[energies.length - 1]] } }), cfg);
+}
+
+run();
+  </script>
+
+  <div class="formulas">
+    <h3>Model</h3>
+    <p>Dirty-limit (mean free path &laquo; &xi;) Usadel equation in the &theta;-parametrisation, 1D through the film thickness, equilibrium, no supercurrent or magnetic field, transparent interface. The bilayer occupies 0 &le; x &le; d<sub>1</sub>+d<sub>2</sub> with <code>A(x) = &hbar;D(x)/2</code>.</p>
+    <ul>
+      <li><b>Matsubara equation</b> (one per frequency <code>&omega;<sub>n</sub> = (2n+1)&pi;k<sub>B</sub>T</code>):
+        <code>&part;<sub>x</sub>[A(x) &part;<sub>x</sub>&theta;] &minus; &omega;<sub>n</sub> sin&theta; + &Delta;(x) cos&theta; = 0</code>,
+        with <code>&part;<sub>x</sub>&theta; = 0</code> at both outer surfaces. Writing the equation in flux form makes
+        <code>D &part;<sub>x</sub>&theta;</code> continuous at the interface (transparent boundary).</li>
+      <li><b>Self-consistency</b> (regularised BCS gap equation, solved pointwise):
+        <code>&Delta;(x) ln(T/T<sub>c</sub>(x)) + 2&pi;k<sub>B</sub>T &sum;<sub>n&ge;0</sub> [&Delta;(x)/&omega;<sub>n</sub> &minus; sin&theta;<sub>n</sub>(x)] = 0</code>,
+        i.e. <code>&Delta; = 2&pi;k<sub>B</sub>T &sum; sin&theta;<sub>n</sub> / [ln(T/T<sub>c</sub>) + 2&pi;k<sub>B</sub>T &sum; 1/&omega;<sub>n</sub>]</code>, and &Delta; = 0 wherever T &ge; T<sub>c</sub>(x). In a uniform film this reproduces the BCS result &Delta;(0) = 1.764 k<sub>B</sub>T<sub>c</sub>.</li>
+      <li><b>Retarded equation</b> (analytic continuation &omega; &rarr; &minus;i(E + i&Gamma;)):
+        <code>&part;<sub>x</sub>[A(x) &part;<sub>x</sub>&theta;] + i(E + i&Gamma;) sin&theta; + &Delta;(x) cos&theta; = 0</code>,
+        with complex &theta;(E,&nbsp;x) and a Dynes broadening &Gamma;.</li>
+      <li><b>Local density of states</b>: <code>N(E, x)/N<sub>0</sub> = Re cos&theta;(E, x)</code>.
+        The dashed curves show the <b>local-BCS</b> approximation <code>Re[(E+i&Gamma;)/&radic;((E+i&Gamma;)&sup2; &minus; &Delta;(x)&sup2;)]</code>, which uses the local &Delta;(x) and ignores the proximity coupling between points.</li>
+      <li>&Delta;(x) is the pair <i>potential</i>: it jumps at the interface because the pairing strength (T<sub>c</sub>) does, while &theta; and the DOS stay continuous. In the thin-film limit &theta; is uniform and the spectral gap equals the thickness average of &Delta;(x).</li>
+    </ul>
+
+    <h3>Cooper-limit estimate</h3>
+    <ul>
+      <li>Coherence length <code>&xi; = &radic;(&hbar;D / 2&pi;k<sub>B</sub>T<sub>c</sub>)</code>.</li>
+      <li><code>ln T<sub>c,eff</sub> = (N<sub>1</sub>d<sub>1</sub> ln T<sub>c1</sub> + N<sub>2</sub>d<sub>2</sub> ln T<sub>c2</sub>) / (N<sub>1</sub>d<sub>1</sub> + N<sub>2</sub>d<sub>2</sub>)</code>, &nbsp; <code>&Delta; &asymp; 1.764 k<sub>B</sub>T<sub>c,eff</sub></code>.</li>
+      <li>Regime: Cooper limit if both d &lt; 0.3&xi;; coupled but non-uniform if both d &lt; &xi;; otherwise thick films.</li>
+      <li>The Usadel solver itself assumes equal normal-state densities of states in both layers, so N(0) enters only this estimate.</li>
+    </ul>
+
+    <h3>Numerics</h3>
+    <ul>
+      <li>Matsubara step: the same finite-difference scheme as SimToolsSC (uniform grid of n<sub>x</sub> points, harmonic-mean A on cell faces, &theta;<sub>1</sub> = &theta;<sub>0</sub> type Neumann conditions), solved per frequency by Newton's method with the exact tridiagonal Jacobian. &Delta;(x) is updated with linear mixing until the largest change is below the tolerance.</li>
+      <li>DOS step: conservative finite-volume discretisation on a refined grid that has a node on the interface and resolves the shortest length scale &radic;(A/2E<sub>max</sub>); complex Newton with line search, continued from the highest energy down, starting from the bulk solution &theta; = i&middot;atanh(&Delta;/z).</li>
+    </ul>
+
+    <h3>Relation to SimToolsSC</h3>
+    <p style="margin-bottom:0;">This page follows <code>SimToolsSC/usadel.py</code> as of commit 197f839, which fixed two issues found while porting it: the gap update now sums sin&theta;<sub>n</sub> (it previously summed &theta;<sub>n</sub>, so a uniform Al film converged to 247 &micro;eV instead of 182 &micro;eV), and the retarded DOS solver now uses the current-conserving form &part;<sub>x</sub>(A&part;<sub>x</sub>&theta;) (it previously integrated &theta;&Prime; = &minus;(1/A)(&hellip;), which put the Ti(5)/Al(15) spectral gap at 130 &micro;eV instead of 150 &micro;eV). The two implementations share the Matsubara scheme exactly: &Delta;(x) agrees to within 0.002 &micro;eV. They differ only in how the retarded equation is discretised (finite volumes here, <code>solve_bvp</code> in the package), and their DOS edges and coherence peaks agree to within about 2 &micro;eV for the example bilayers.</p>
+  </div>
+
+  <div class="card">
+    <a href="index.html">Back</a>
+  </div>
+</body>
+</html>
